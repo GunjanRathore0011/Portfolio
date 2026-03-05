@@ -7,6 +7,7 @@
     --color-text-muted: #94a3b8;
     --color-accent-foodie: #f59e0b;
     --color-accent-car: #ef4444;
+    --color-accent-travel: #10b981;
     --color-accent-dev: #3b82f6;
     --color-glass: rgba(255, 255, 255, 0.05);
     --color-glass-border: rgba(255, 255, 255, 0.1);
@@ -31,12 +32,8 @@ h4 {
 
 @layer components {
     .hero-title {
-        @apply text-7xl md:text-9xl tracking-tighter mb-6 font-black;
-        background: linear-gradient(to right, #ffffff 0%, #94a3b8 100%);
-        background-clip: text;
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        filter: drop-shadow(0 0 20px rgba(255, 255, 255, 0.15));
+        @apply text-7xl md:text-9xl tracking-tighter mb-6 font-black text-white;
+        text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
     }
 
     .tagline {
@@ -87,6 +84,14 @@ h4 {
 
     .car-btn::before {
         background: linear-gradient(135deg, rgba(239, 68, 68, 0.8), rgba(185, 28, 28, 0.9));
+    }
+
+    .travel-btn:hover {
+        box-shadow: 0 0 40px rgba(16, 185, 129, 0.4);
+    }
+
+    .travel-btn::before {
+        background: linear-gradient(135deg, rgba(16, 185, 129, 0.8), rgba(5, 150, 105, 0.9));
     }
 
     .dev-btn:hover {

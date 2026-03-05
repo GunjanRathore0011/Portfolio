@@ -1,114 +1,117 @@
-import React, { useRef, useMemo, useState, useEffect } from 'react';
+import React, { useRef, useMemo } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { Float, Stars, Environment } from '@react-three/drei';
+import { Stars } from '@react-three/drei';
 import * as THREE from 'three';
 
-function FloatingShape({ position, color, speed = 2, scale = 1, geometryType = 'icosahedron', isSolid = false }) {
-  const meshRef = useRef();
-  const [hovered, setHover] = useState(false);
-  
-  useFrame((state, delta) => {
-    // Rotation speeds up on hover
-    const rotSpeed = hovered ? 2.0 : 0.4;
-    meshRef.current.rotation.x += delta * rotSpeed * 0.8;
-    meshRef.current.rotation.y += delta * rotSpeed;
-    
-    // Scale jumps up smoothly on hover
-    const targetScale = hovered ? scale * 1.4 : scale;
-    meshRef.current.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.15);
-  });
+const NODE_POSITIONS = [
+  [-11, 2, -6], [11, 0, -7], [0, 8, -10], [-10, -6, -8], [10, -7, -9],
+  [-4, 9, -11], [4, 8, -10], [0, -9, -5], [-5, -10, -6], [5, -9, -6],
+];
+const CONNECTIONS = [
+  [0, 2], [0, 3], [1, 2], [1, 4], [2, 5], [2, 6], [3, 7], [3, 8], [4, 7], [4, 9],
+  [5, 6], [7, 8], [7, 9], [8, 9], [0, 5], [1, 6],
+];
 
-  // Pick a geometry based on the prop
-  const geometry = useMemo(() => {
-    switch (geometryType) {
-      case 'torus': return <torusGeometry args={[1, 0.3, 16, 100]} />;
-      case 'octahedron': return <octahedronGeometry args={[1.2, 0]} />;
-      case 'tetrahedron': return <tetrahedronGeometry args={[1.5, 0]} />;
-      case 'box': return <boxGeometry args={[1.2, 1.2, 1.2]} />;
-      case 'icosahedron':
-      default: return <icosahedronGeometry args={[1.3, 0]} />;
-    }
-  }, [geometryType]);
+const GATHER_CENTER = new THREE.Vector3(0, 0, -8);
 
-  useEffect(() => {
-    document.body.style.cursor = hovered ? 'pointer' : 'auto';
-    return () => { document.body.style.cursor = 'auto'; };
-  }, [hovered]);
-
-  return (
-    <Float speed={speed} rotationIntensity={isSolid ? 1 : 2} floatIntensity={isSolid ? 1.5 : 3} position={position}>
-      <mesh 
-        ref={meshRef}
-        onPointerOver={(e) => { e.stopPropagation(); setHover(true); }}
-        onPointerOut={() => setHover(false)}
-        onClick={(e) => {
-          e.stopPropagation();
-          meshRef.current.rotation.y += Math.PI; // Fun spin jump on click
-        }}
-      >
-        {geometry}
-        <meshStandardMaterial 
-          color={color} 
-          wireframe={!isSolid} 
-          transparent 
-          opacity={isSolid ? 0.9 : 0.6} 
-          emissive={color} 
-          emissiveIntensity={hovered ? 2.5 : (isSolid ? 0.2 : 0.8)} 
-        />
-      </mesh>
-    </Float>
-  );
-}
-
-function SceneGroup() {
+function Constellation({ section, gathering }) {
   const groupRef = useRef();
-  
-  // Slowly rotate the entire field of shapes for a dynamic feel
+  const gatherT = useRef(0);
+  const nodeMeshes = useRef([]);
+  const lineRef = useRef();
+
+  const lineGeometry = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    const pos = new Float32Array(CONNECTIONS.length * 2 * 3);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    return g;
+  }, []);
+
   useFrame((state, delta) => {
-    groupRef.current.rotation.y -= delta * 0.05;
+    if (!groupRef.current) return;
+
+    if (gathering) {
+      gatherT.current = Math.min(1, gatherT.current + delta * 0.15);
+    } else {
+      gatherT.current = Math.max(0, gatherT.current - delta * 0.2);
+    }
+
+    const t = gatherT.current;
+    const pulse = 0.15 + 0.1 * Math.sin(state.clock.elapsedTime * 0.6);
+
+    NODE_POSITIONS.forEach((pos, i) => {
+      const v = new THREE.Vector3(...pos).lerp(GATHER_CENTER, t);
+      const node = groupRef.current.children[i + 1];
+      if (node && node.isMesh) {
+        node.position.copy(v);
+        node.material.opacity = 0.12 + pulse;
+      }
+    });
+
+    if (lineRef.current && lineRef.current.geometry) {
+      const attr = lineRef.current.geometry.attributes.position;
+      CONNECTIONS.forEach(([a, b], segIndex) => {
+        const v1 = new THREE.Vector3(...NODE_POSITIONS[a]).lerp(GATHER_CENTER, t);
+        const v2 = new THREE.Vector3(...NODE_POSITIONS[b]).lerp(GATHER_CENTER, t);
+        attr.setXYZ(segIndex * 2, v1.x, v1.y, v1.z);
+        attr.setXYZ(segIndex * 2 + 1, v2.x, v2.y, v2.z);
+      });
+      attr.needsUpdate = true;
+      lineRef.current.material.opacity = 0.06 + pulse * 0.5;
+    }
   });
 
   return (
     <group ref={groupRef}>
-      {/* Foreground / Close-up shapes (Foodie Accent) */}
-      <FloatingShape position={[-6, 4, -2]} color="#f59e0b" scale={1.5} speed={1.5} geometryType="icosahedron" />
-      <FloatingShape position={[8, -3, 1]} color="#f59e0b" scale={0.8} speed={3} geometryType="tetrahedron" />
-      
-      {/* Midground shapes (Car Accent) */}
-      <FloatingShape position={[7, 5, -5]} color="#ef4444" scale={1.8} speed={1} geometryType="octahedron" />
-      <FloatingShape position={[-7, -6, -3]} color="#ef4444" scale={1.2} speed={2} geometryType="torus" />
-      
-      {/* Background shapes (Dev Accent) */}
-      <FloatingShape position={[-4, -2, -8]} color="#3b82f6" scale={2.5} speed={0.5} geometryType="icosahedron" isSolid={true} />
-      <FloatingShape position={[5, 1, -10]} color="#3b82f6" scale={3.0} speed={1} geometryType="box" />
-      
-      {/* Distant / Atmospheric shapes */}
-      <FloatingShape position={[0, 8, -15]} color="#ffffff" scale={4.0} speed={0.3} geometryType="tetrahedron" isSolid={false} />
-      <FloatingShape position={[-10, 0, -12]} color="#94a3b8" scale={2.5} speed={0.6} geometryType="torus" isSolid={true} />
-      <FloatingShape position={[10, -8, -14]} color="#ffffff" scale={3.5} speed={0.4} geometryType="octahedron" />
-      <FloatingShape position={[0, -10, -6]} color="#f59e0b" scale={1.5} speed={1.2} geometryType="box" isSolid={true} />
-      <FloatingShape position={[-9, 7, -6]} color="#ef4444" scale={1.2} speed={2.5} geometryType="icosahedron" />
-      <FloatingShape position={[3, 9, -5]} color="#3b82f6" scale={1.7} speed={1.5} geometryType="torus" />
-
+      <lineSegments ref={lineRef} geometry={lineGeometry}>
+        <lineBasicMaterial color="#94a3b8" transparent opacity={0.1} />
+      </lineSegments>
+      {NODE_POSITIONS.map((pos, i) => (
+        <mesh key={i} position={pos}>
+          <sphereGeometry args={[0.14, 10, 10]} />
+          <meshBasicMaterial color="#94a3b8" transparent opacity={0.2} />
+        </mesh>
+      ))}
     </group>
   );
 }
 
-export default function ThreeScene() {
+function SectionLighting({ section }) {
+  const colorRef = useRef(new THREE.Color('#3b82f6'));
+  const targetColors = {
+    hero: '#6478c9',
+    foodie: '#d97706',
+    travel: '#0d9488',
+    cars: '#b91c1c',
+    dev: '#7c3aed',
+    beyond: '#94a3b8',
+  };
+  const target = new THREE.Color(targetColors[section] || targetColors.hero);
+
+  useFrame(() => {
+    colorRef.current.lerp(target, 0.03);
+  });
+
   return (
-    <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', zIndex: 0, pointerEvents: 'auto' }}>
+    <>
+      <ambientLight intensity={0.5} color={colorRef.current} />
+      <directionalLight position={[10, 20, 10]} intensity={0.8} color={colorRef.current} />
+      <pointLight position={[-8, -8, 5]} color={colorRef.current} intensity={0.6} distance={40} />
+      <pointLight position={[8, 8, 5]} color={colorRef.current} intensity={0.6} distance={40} />
+    </>
+  );
+}
+
+export default function ThreeScene({ activeSection = 'hero' }) {
+  const gathering = activeSection === 'beyond';
+
+  return (
+    <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', zIndex: 0, pointerEvents: 'none' }}>
       <Canvas camera={{ position: [0, 0, 10], fov: 60 }}>
-        {/* Adds interactive stars in the background to heavily boost visual density */}
-        <Stars radius={100} depth={50} count={3000} factor={4} saturation={0} fade speed={1} />
-        
-        <ambientLight intensity={0.4} />
-        <directionalLight position={[10, 20, 10]} intensity={1.5} />
-        <pointLight position={[-10, -10, -10]} color="#3b82f6" intensity={2} distance={50} />
-        <pointLight position={[10, 0, 10]} color="#ef4444" intensity={2} distance={50} />
-        
-        <SceneGroup />
-        
-        <Environment preset="city" />
+        <fog attach="fog" args={['#0a0f23', 10, 60]} />
+        <Stars radius={100} depth={50} count={1800} factor={2.5} saturation={0} fade speed={0.4} />
+        <SectionLighting section={activeSection} />
+        <Constellation section={activeSection} gathering={gathering} />
       </Canvas>
     </div>
   );
